@@ -29,6 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </style>
 <div id="panel">
   <div id="msg">画面を上向きに置き、マウスをこの画面の上に載せて「開始」を押してください。開始後、画面をタップで設定の表示／非表示を切り替えます。</div>
+  <label><span>速度</span><input id="speed" type="range" min="20" max="400" step="10" value="100"><output id="sv" style="width:3.5em;text-align:right;color:#bbb">100</output></label>
   <label><span>半径</span><input id="radius" type="range" min="20" max="1500" step="10" value="200"><output id="rv" style="width:3.5em;text-align:right;color:#bbb">200</output></label>
   <label><span>粒の大きさ</span><input id="grain" type="range" min="2" max="14" step="1" value="5"></label>
   <label><span>明るさ</span><input id="bright" type="range" min="30" max="100" step="5" value="100"></label>
@@ -98,7 +99,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   function beginMove(ts){
     sx=px;sy=py;
     var t=pickTarget();tx=t[0];ty=t[1];
-    segStart=ts;segDur=rnd(3000,6000);moving=true;
+    var dist=Math.hypot(tx-sx,ty-sy);
+    var sp=+$('speed').value*dpr; // canvas px / 秒（一定速度）
+    segStart=ts;segDur=Math.max(300,dist/sp*1000);moving=true;
   }
   function beginWait(ts){
     var pm=+$('pause').value;
@@ -116,7 +119,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
       var u=(ts-segStart)/segDur;
       if(u>=1){px=tx;py=ty;beginWait(ts)}
       else{
-        var e=u*u*(3-2*u); // 滑らかに加速・減速
+        var e=u; // 一定速度（直線移動）
         px=sx+(tx-sx)*e;py=sy+(ty-sy)*e;
       }
     }else if(ts>=waitEnd){beginMove(ts)}
@@ -152,6 +155,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   }
   function stop(){running=false;panel.classList.remove('hide');ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
 
+  $('speed').addEventListener('input',function(){$('sv').textContent=$('speed').value});
   $('radius').addEventListener('input',function(){$('rv').textContent=$('radius').value});
   $('go').addEventListener('click',function(){
     if(running){stop();$('go').textContent='開始'}else{start();$('go').textContent='停止'}
