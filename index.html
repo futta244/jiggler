@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </style>
 <div id="panel">
   <div id="msg">画面を上向きに置き、マウスをこの画面の上に載せて「開始」を押してください。開始後、画面をタップで設定の表示／非表示を切り替えます。</div>
-  <label><span>速度</span><input id="speed" type="range" min="1" max="12" step="1" value="4"></label>
+  <label><span>半径</span><input id="radius" type="range" min="20" max="1500" step="10" value="200"><output id="rv" style="width:3.5em;text-align:right;color:#bbb">200</output></label>
   <label><span>粒の大きさ</span><input id="grain" type="range" min="2" max="14" step="1" value="5"></label>
   <label><span>明るさ</span><input id="bright" type="range" min="30" max="100" step="5" value="100"></label>
   <label><span>停止</span>
@@ -56,8 +56,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   var $=function(i){return document.getElementById(i)};
   var panel=$('panel'),msg=$('msg'),hint=$('hint');
   var running=false,tile=null,TS=512,W=0,H=0,dpr=1;
-  var moving=true,phaseEnd=0,vel=1;
-  var ox=0,oy=0,ang=Math.random()*6.283,angT=ang,nextTurn=0,wake=null;
+  var px=0,py=0,sx=0,sy=0,tx=0,ty=0,segStart=0,segDur=1,waitEnd=0,moving=false,wake=null;
+  var ox=0,oy=0;
 
   function resize(){
     dpr=Math.min(window.devicePixelRatio||1,2);
@@ -89,25 +89,38 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
     tile=ctx.createPattern(c,'repeat');
   }
 
+  // 中心(0,0)から半径R(CSS px)の円内で一様にランダムな点を選ぶ
+  function pickTarget(){
+    var R=+$('radius').value*dpr;
+    var r=R*Math.sqrt(Math.random()),th=Math.random()*6.283;
+    return [Math.cos(th)*r,Math.sin(th)*r];
+  }
+  function beginMove(ts){
+    sx=px;sy=py;
+    var t=pickTarget();tx=t[0];ty=t[1];
+    segStart=ts;segDur=rnd(3000,6000);moving=true;
+  }
+  function beginWait(ts){
+    var pm=+$('pause').value;
+    moving=false;
+    if(pm===0)waitEnd=ts;
+    else if(pm===1)waitEnd=ts+rnd(2000,15000);
+    else waitEnd=ts+rnd(5000,25000);
+  }
+
   var last=0;
   function frame(ts){
     if(!running)return;
-    var dt=Math.min(0.05,(ts-last)/1000||0.016);last=ts;
-    if(ts>nextTurn){angT=Math.random()*6.283;nextTurn=ts+rnd(600,2200)}
-    var d=angT-ang;d=Math.atan2(Math.sin(d),Math.cos(d));ang+=d*Math.min(1,dt*3);
-    // ランダム停止: 動く時間と止まる時間を交互にランダムで決める
-    var pm=+$('pause').value;
-    if(pm===0){moving=true;phaseEnd=0}
-    else if(ts>phaseEnd){
-      moving=!moving;
-      if(moving)phaseEnd=ts+(pm===1?rnd(5000,20000):rnd(3000,10000));
-      else phaseEnd=ts+(pm===1?rnd(2000,15000):rnd(5000,25000));
-    }
-    var target=moving?1:0;
-    vel+=(target-vel)*Math.min(1,dt*6);
-    var sp=+$('speed').value*25*dpr*vel;
-    ox+=Math.cos(ang)*sp*dt;oy+=Math.sin(ang)*sp*dt;
-    ox=((ox%TS)+TS)%TS;oy=((oy%TS)+TS)%TS;
+    last=ts;
+    if(moving){
+      var u=(ts-segStart)/segDur;
+      if(u>=1){px=tx;py=ty;beginWait(ts)}
+      else{
+        var e=u*u*(3-2*u); // 滑らかに加速・減速
+        px=sx+(tx-sx)*e;py=sy+(ty-sy)*e;
+      }
+    }else if(ts>=waitEnd){beginMove(ts)}
+    ox=((px%TS)+TS)%TS;oy=((py%TS)+TS)%TS;
     ctx.setTransform(1,0,0,1,0,0);
     ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
     ctx.setTransform(1,0,0,1,ox,oy);
@@ -131,7 +144,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   });
 
   function start(){
-    resize();buildTile();running=true;last=performance.now();moving=true;phaseEnd=last+rnd(5000,15000);vel=1;
+    resize();buildTile();running=true;last=performance.now();px=py=0;beginMove(last);
     panel.classList.add('hide');
     hint.classList.add('show');setTimeout(function(){hint.classList.remove('show')},3000);
     getWake();
@@ -139,6 +152,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   }
   function stop(){running=false;panel.classList.remove('hide');ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
 
+  $('radius').addEventListener('input',function(){$('rv').textContent=$('radius').value});
   $('go').addEventListener('click',function(){
     if(running){stop();$('go').textContent='開始'}else{start();$('go').textContent='停止'}
   });
