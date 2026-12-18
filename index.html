@@ -32,6 +32,13 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   <label><span>速度</span><input id="speed" type="range" min="1" max="12" step="1" value="4"></label>
   <label><span>粒の大きさ</span><input id="grain" type="range" min="2" max="14" step="1" value="5"></label>
   <label><span>明るさ</span><input id="bright" type="range" min="30" max="100" step="5" value="100"></label>
+  <label><span>停止</span>
+    <select id="pause">
+      <option value="0">なし（動きっぱなし）</option>
+      <option value="1" selected>ときどき止まる</option>
+      <option value="2">よく止まる</option>
+    </select>
+  </label>
   <label><span>模様</span>
     <select id="pattern">
       <option value="speckle">ランダムな粒（推奨）</option>
@@ -49,6 +56,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   var $=function(i){return document.getElementById(i)};
   var panel=$('panel'),msg=$('msg'),hint=$('hint');
   var running=false,tile=null,TS=512,W=0,H=0,dpr=1;
+  var moving=true,phaseEnd=0,vel=1;
   var ox=0,oy=0,ang=Math.random()*6.283,angT=ang,nextTurn=0,wake=null;
 
   function resize(){
@@ -87,7 +95,17 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
     var dt=Math.min(0.05,(ts-last)/1000||0.016);last=ts;
     if(ts>nextTurn){angT=Math.random()*6.283;nextTurn=ts+rnd(600,2200)}
     var d=angT-ang;d=Math.atan2(Math.sin(d),Math.cos(d));ang+=d*Math.min(1,dt*3);
-    var sp=+$('speed').value*25*dpr;
+    // ランダム停止: 動く時間と止まる時間を交互にランダムで決める
+    var pm=+$('pause').value;
+    if(pm===0){moving=true;phaseEnd=0}
+    else if(ts>phaseEnd){
+      moving=!moving;
+      if(moving)phaseEnd=ts+(pm===1?rnd(5000,20000):rnd(3000,10000));
+      else phaseEnd=ts+(pm===1?rnd(2000,15000):rnd(5000,25000));
+    }
+    var target=moving?1:0;
+    vel+=(target-vel)*Math.min(1,dt*6);
+    var sp=+$('speed').value*25*dpr*vel;
     ox+=Math.cos(ang)*sp*dt;oy+=Math.sin(ang)*sp*dt;
     ox=((ox%TS)+TS)%TS;oy=((oy%TS)+TS)%TS;
     ctx.setTransform(1,0,0,1,0,0);
@@ -113,7 +131,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   });
 
   function start(){
-    resize();buildTile();running=true;last=performance.now();
+    resize();buildTile();running=true;last=performance.now();moving=true;phaseEnd=last+rnd(5000,15000);vel=1;
     panel.classList.add('hide');
     hint.classList.add('show');setTimeout(function(){hint.classList.remove('show')},3000);
     getWake();
